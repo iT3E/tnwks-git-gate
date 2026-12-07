@@ -1,0 +1,11 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v0.13.2
+_src_path: https://github.com/iT3E/app-repo-template.git
+extra_test_command: 'python3 -m pip install --disable-pip-version-check --require-hashes --only-binary :all: -r requirements-dev.txt && python3 -m ruff check . && python3 -m pytest -q -p no:cacheprovider tests'
+has_image: true
+image_name: ''
+image_push_main: false
+image_test_command: ''
+image_test_postgres: false
+language: python
+python_version: '3.13'
