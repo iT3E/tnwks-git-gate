@@ -175,8 +175,19 @@ def test_force_push_and_delete_on_agent_branch(gate):
     r = gate.push(work, "--force", "agent/f")
     assert r.returncode == 0, r.stderr
     assert gate.ref("refs/heads/agent/f") == head(gate, work)
-    assert gate.push(work, "--delete", "agent/f").returncode == 0
+    r = gate.push(work, "--delete", "agent/f")
+    assert r.returncode == 0, r.stderr
     assert gate.ref("refs/heads/agent/f") is None
+    assert gate.ref("refs/heads/agent/f", "mirror") is None
+
+
+def test_mirror_has_no_named_remote(gate):
+    # A remote with the upstream URL lets newer git move the mirror's own
+    # branches during the hook's forward (seen with git 2.56 on a delete).
+    gate.clone()
+    mirror = gate.data / "iT3E" / "demo.git"
+    r = run("git", "--git-dir", mirror, "config", "--get-regexp", r"^remote\.", env=gate.env, check=False)
+    assert r.stdout == ""
 
 
 def test_upstream_refusal_leaves_mirror_unchanged(gate):
