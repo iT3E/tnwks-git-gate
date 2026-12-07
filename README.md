@@ -49,11 +49,29 @@ All from the environment:
 | `GATE_DATA` | Directory of the mirrors (`<owner>/<repo>.git`); needs to be writable |
 | `GATE_UPSTREAM_BASE` | The upstream, e.g. `https://github.com` (the tests use `file://`) |
 | `GATE_ALLOW` | Allow list file: one `owner/repo` a line, `#` comments |
-| `GATE_DENYLIST` | Denylist file: one term a line, `#` comments |
+| `GATE_DENYLIST` | Denylist file, required: a plain list or the opaque line (below) |
 | `GATE_TOKEN_FILE` | File with the upstream token, read on each upstream call |
 | `GATE_PREFIX` | Branch prefix that a push may write (default `agent/`) |
 | `GATE_MAX_BODY` | Largest request body in bytes (default 512 MiB) |
 | `GATE_BIND`, `GATE_PORT` | Listen address (default `0.0.0.0`, `8080`) |
+
+## The denylist
+
+`GATE_DENYLIST` takes either form that the write guard of tnwks-ops and
+`bin/privacy-check` read, by the same rules:
+
+- a plain list: one term a line; blank lines and `#` comment lines are
+  dropped;
+- the opaque line of `bin/privacy-check --encode`: `#privacy-terms:v1:`,
+  then base64 of gzip of one `<16 lowercase hex> <term>` a line. This is
+  the form of the Secret `write-guard-terms` in tnwks-ops, so the gate can
+  mount that Secret as it is.
+
+The gate fails closed. An opaque value that does not decode, or a line in
+it without the hex prefix, is an error, not an empty list. When the
+variable is unset, or the file does not read or holds no term, the server
+exits at start (`gate: will not start: ...`) and the hook refuses each
+push. No message names a term.
 
 ## The image
 

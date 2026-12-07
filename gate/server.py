@@ -12,12 +12,16 @@ Settings, all from the environment:
   GATE_DATA           directory of the mirrors (<owner>/<repo>.git)
   GATE_UPSTREAM_BASE  e.g. https://github.com (tests: file:///...)
   GATE_ALLOW          allow list file, one owner/repo a line, # comments
-  GATE_DENYLIST       denylist file, one term a line, # comments (hook.py)
+  GATE_DENYLIST       denylist file (required): one term a line, # comments,
+                      or the opaque line of bin/privacy-check --encode
+                      (hook.py). The server does not start when it does not
+                      read or holds no term.
   GATE_TOKEN_FILE     upstream token, read on each upstream call
   GATE_PREFIX         branch prefix that pushes may write (default agent/)
   GATE_BIND, GATE_PORT
 """
 
+import importlib.util
 import os
 import re
 import subprocess
@@ -205,7 +209,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+def load_hook():
+    """hook.py as a module. python3 -I puts no script directory on sys.path,
+    so it is loaded by its path."""
+    spec = importlib.util.spec_from_file_location("gate_hook", HERE / "hook.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def main() -> None:
+    # Fail closed: a gate whose denylist does not read, or holds no term,
+    # does not start (the hook refuses each push in that case too).
+    hook = load_hook()
+    try:
+        hook.load_terms()
+    except hook.DenylistError as e:
+        sys.exit(f"gate: will not start: {e}")
     bind = os.environ.get("GATE_BIND", "0.0.0.0")
     port = int(os.environ.get("GATE_PORT", "8080"))
     ThreadingHTTPServer((bind, port), Handler).serve_forever()

@@ -12,6 +12,11 @@ rule, so a push lands completely or not at all:
   the author, committer or message of a new commit. A refusal names the ref,
   the commit and the place, never the term.
 
+The denylist (GATE_DENYLIST) is required, and read as the write guard of
+tnwks-ops reads it: a plain list, or the one opaque line of
+bin/privacy-check --encode. A denylist that is missing, does not read or
+holds no term refuses every push, and the server does not start.
+
 When every ref passes, it forwards the push to the upstream with
 "git push --atomic" and a lease on each ref's old value. If the upstream
 refuses, the hook fails and the mirror ref does not move either.
@@ -22,13 +27,23 @@ against its first parent, and the forward to the upstream URL rather than a
 named remote.
 """
 
+import base64
+import gzip
 import os
+import re
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WORKFLOWS = ".github/workflows/"
+OPAQUE = "#privacy-terms:v1:"
+
+
+class DenylistError(Exception):
+    """The denylist is missing, does not read, or holds no term. The message
+    never holds a term."""
 
 
 def git(*args: str) -> str:
@@ -42,12 +57,57 @@ def is_zero(sha: str) -> bool:
     return set(sha) == {"0"}
 
 
+def read_terms(raw: str) -> list[str]:
+    """The terms of a denylist value, by the rules of read_terms in the write
+    guard of tnwks-ops (and of bin/privacy-check). Either the list itself,
+    one term a line, blank lines and `#` comments dropped; or one opaque
+    line, OPAQUE and base64 of gzip of one "<16 lowercase hex> <term>" a
+    line, the term after the space. An opaque value that is not exactly
+    that, or a plain line that looks like an opaque list that lost its
+    prefix, raises DenylistError."""
+    raw = raw.replace("\r", "").strip("\n")
+    if "privacy-terms:" in raw:
+        if "\n" in raw or not raw.startswith(OPAQUE):
+            raise DenylistError(f"an opaque denylist must be one line that starts with {OPAQUE}")
+        body = raw[len(OPAQUE) :]
+        if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", body):
+            raise DenylistError("the opaque denylist is not base64")
+        try:
+            payload = gzip.decompress(base64.b64decode(body)).decode()
+        except (ValueError, OSError, EOFError, zlib.error) as e:
+            raise DenylistError("the opaque denylist does not decode (base64, then gzip)") from e
+        terms = []
+        for line in payload.splitlines():
+            m = re.fullmatch(r"[0-9a-f]{16} (.+)", line)
+            if not m:
+                raise DenylistError("a line of the opaque denylist is not '<16 hex> <term>'")
+            terms.append(m[1])
+        return terms
+    terms = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if re.fullmatch(r"[A-Za-z0-9+/=]{40,}", line):
+            raise DenylistError("a line of the denylist looks like an opaque list that lost its prefix")
+        if line and not line.startswith("#"):
+            terms.append(line)
+    return terms
+
+
 def load_terms() -> list[str]:
+    """The terms of the file GATE_DENYLIST, lowercased. Fails closed: an unset
+    variable, a file that does not read, a value that does not read or one
+    with no term raises DenylistError."""
     path = os.environ.get("GATE_DENYLIST")
     if not path:
-        return []
-    lines = Path(path).read_text().splitlines()
-    return [x.strip().lower() for x in lines if x.strip() and not x.lstrip().startswith("#")]
+        raise DenylistError("GATE_DENYLIST is not set")
+    try:
+        raw = Path(path).read_text()
+    except (OSError, UnicodeDecodeError) as e:
+        raise DenylistError(f"the denylist file does not read ({e.__class__.__name__})") from e
+    terms = [t.lower() for t in read_terms(raw)]
+    if not terms:
+        raise DenylistError("the denylist holds no term")
+    return terms
 
 
 def hit(text: str, terms: list[str]) -> bool:
@@ -78,7 +138,11 @@ def check_commit(ref: str, commit: str, terms: list[str]) -> list[str]:
 def main() -> int:
     updates = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
     prefix = "refs/heads/" + os.environ.get("GATE_PREFIX", "agent/")
-    terms = load_terms()
+    try:
+        terms = load_terms()
+    except DenylistError as e:
+        print(f"gate: refused: the denylist of the gate: {e}", file=sys.stderr)
+        return 1
     errors = []
     for _old, new, ref in updates:
         if not ref.startswith(prefix):
