@@ -1,0 +1,3 @@
+kind: Added
+body: 'The git gate image: git http-backend behind a Python server of the standard library, with a pre-receive hook that lets a push through only to agent/* branches, with no change under .github/workflows/ and no denylist term, and forwards it to GitHub with git push --atomic.'
+time: 2026-12-07T11:20:00.000000+00:00
