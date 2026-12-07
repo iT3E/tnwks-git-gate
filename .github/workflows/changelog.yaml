@@ -1,0 +1,23 @@
+---
+name: "Changelog"
+
+# Managed by Copier from https://github.com/iT3E/app-repo-template (see
+# .copier-answers.yml). The logic is in the reusable workflow it calls, from
+# https://github.com/iT3E/github-workflows. The template pins that release
+# (@<sha> # vX.Y.Z), and a template release moves it here as a
+# `copier update` PR.
+#
+# Every PR adds a Changie fragment (`changie new`), unless it is labeled
+# skip-changelog or comes from a dependency bot.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  changelog:
+    name: changelog
+    permissions:
+      contents: read
+    uses: iT3E/github-workflows/.github/workflows/changelog.yaml@041dcc5335d4a7295b590424b825486907372e0e # v1.11.5

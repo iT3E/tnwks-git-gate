@@ -1,0 +1,6 @@
+# ruff check (CI: the python job of build.yaml, and task test) and ruff
+# format (the pre-commit hook) read this file.
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]

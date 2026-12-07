@@ -1,0 +1,25 @@
+---
+name: "Meta Sync labels"
+
+# Managed by Copier from https://github.com/iT3E/app-repo-template (see
+# .copier-answers.yml). The logic is in the reusable workflow it calls, from
+# https://github.com/iT3E/github-workflows. The template pins that release
+# (@<sha> # vX.Y.Z), and a template release moves it here as a
+# `copier update` PR.
+#
+# The repo's labels follow .github/labels.yaml; others are deleted.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths: [".github/labels.yaml"]
+
+permissions: {}
+
+jobs:
+  labels:
+    name: sync-labels
+    permissions:
+      contents: read
+      issues: write
+    uses: iT3E/github-workflows/.github/workflows/sync-labels.yaml@041dcc5335d4a7295b590424b825486907372e0e # v1.11.5
