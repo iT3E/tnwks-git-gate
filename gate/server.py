@@ -71,26 +71,27 @@ def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
 def ensure_mirror(owner: str, repo: str) -> Path:
     """Create the mirror if needed and fetch the upstream. The caller holds the repo lock."""
     path = DATA / owner / f"{repo}.git"
+    url = f"{UPSTREAM}/{owner}/{repo}.git"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "init", "-q", "--bare", str(path)], check=True)
+        # No named remote: the hook pushes to the upstream URL, and a remote
+        # with that URL and a refs/heads/* refspec lets newer git (2.56 in
+        # CI, not 2.47) move or delete the mirror's own branch during the
+        # forward, so receive-pack then refuses the update it is making.
         for key, value in (
-            ("remote.origin.url", f"{UPSTREAM}/{owner}/{repo}.git"),
-            ("remote.origin.fetch", "+refs/heads/*:refs/heads/*"),
             ("http.receivepack", "true"),
             ("receive.fsckObjects", "true"),
         ):
             subprocess.run(["git", "config", key, value], cwd=path, check=True)
-        tags = "+refs/tags/*:refs/tags/*"
-        subprocess.run(["git", "config", "--add", "remote.origin.fetch", tags], cwd=path, check=True)
         hook = path / "hooks" / "pre-receive"
         hook.write_text(HOOK.format(hook=HERE / "hook.py"))
         hook.chmod(0o755)
-    r = git("fetch", "-q", "--prune", "origin", cwd=path)
+    r = git("fetch", "-q", "--prune", url, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*", cwd=path)
     if r.returncode:
         raise RuntimeError("upstream fetch failed: " + redact(r.stderr.strip())[-300:])
     # HEAD follows the upstream's default branch, so a clone checks it out.
-    r = git("ls-remote", "--symref", "origin", "HEAD", cwd=path)
+    r = git("ls-remote", "--symref", url, "HEAD", cwd=path)
     for line in r.stdout.splitlines():
         if line.startswith("ref: ") and line.endswith("	HEAD"):
             subprocess.run(["git", "symbolic-ref", "HEAD", line[5:].split("	")[0]], cwd=path, check=True)
