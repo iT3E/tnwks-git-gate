@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.3.0 - 2026-12-08
+
+### Changed
+
+* The gate serves any repository, as the GitHub MCP tools of the agent can: any owner/repo reads (the token first, then once with no credential, for a public repository outside the App installation), and a push goes through the same hook rules and then the upstream, which refuses a repository the token may not push to. GATE_ALLOW is now optional (set: the old allow list). Responses of git http-backend are streamed instead of held in memory, and the mirrors have a disk budget (GATE_MAX_DATA, default 1.5 GiB): least recently used mirrors whose lock is free are deleted, never the one in use.
+
 ## v0.2.0 - 2026-12-07
 
 ### Added
