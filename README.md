@@ -3,26 +3,30 @@
 The git gate of the tnwks agents. A sandbox holds no GitHub credential: its
 git talks to this gate instead of github.com
 (`url."http://git-gate.agents-infra.svc:8080/".insteadOf https://github.com/`).
-The gate serves clone, fetch and push with stock `git http-backend`, keeps
-one bare mirror for each repository the sandbox asks for, and checks each
-push in a pre-receive hook before it forwards it to GitHub with
-`git push --atomic`.
-The mirror ref moves only when the upstream took the push.
+A clone or fetch goes straight through to GitHub: the gate proxies it and
+streams both ways, so `--depth` and `--filter` cost only what GitHub sends
+for them. A push goes to a bare mirror of the repository with stock
+`git http-backend`, where a pre-receive hook checks it before it forwards
+it to GitHub with `git push --atomic`. The mirror ref moves only when the
+upstream took the push.
 
 CI builds the image `ghcr.io/it3e/tnwks-git-gate` (public) on each release
 tag; tnwks-ops pins it by `:<version>@sha256`.
 
 ## The parts
 
-- `gate/server.py`: the HTTP server. Smart HTTP only, chunked request
-  bodies, streamed responses, one lock for each repository, the disk budget
-  of the mirrors and the optional allow list. It refreshes the mirror from
-  the upstream before each ref advertisement, and the mirror's HEAD follows
-  the default branch of the upstream.
+- `gate/server.py`: the HTTP server. Smart HTTP only, the read proxy,
+  chunked request bodies, streamed responses, one lock for each repository,
+  the disk budget of the mirrors and the optional allow list. Before the
+  ref advertisement of a push it refreshes the mirror from the upstream
+  (branches only), and the mirror's HEAD follows the default branch of the
+  upstream.
 - `gate/hook.py`: the push rules and the forward.
 - `gate/credential-helper`: the upstream token from `GATE_TOKEN_FILE`,
   read on each upstream call. It never sits in a URL, an argument or output.
-- `tests/`: a real git client over HTTP against `file://` upstreams.
+- `tests/`: a real git client over HTTP against a stand-in for github.com
+  (`tests/upstream.py`: `git http-backend` over local bare repositories,
+  the token rules of an App installation, and the size of the REST API).
 
 Both Python files use the standard library only. No file needs the
 executable bit: the server writes the hook into each mirror at run time and
@@ -34,10 +38,11 @@ The gate lets git do what the GitHub MCP tools of the agent can do, and the
 upstream decides, not a list in the gate:
 
 - **Read** any `owner/repo`: any public repository on github.com, and the
-  private ones the App is installed on. The fetch runs with the token
-  first and, when that fails, once more with no credential (credential
-  helper empty, no prompt). git sends a credential only when the upstream
-  answers 401, so a public repository mostly goes without the token anyway.
+  private ones the App is installed on. A read is proxied with the token
+  first; on 401, 403 or 404 it runs once more with no credential. The gate
+  remembers what worked for each repository, so the POST of a clone starts
+  with it (a POST body over 1 MiB is not sent a second time). A read the
+  upstream refuses both ways is "repository not found" for the client.
 - **Push** `agent/*` branches (the rules below) wherever the App's token may
   push: its own repositories, forks under iT3E included. The forward runs
   with the token only, so the upstream refuses a repository the token may
@@ -70,30 +75,52 @@ All from the environment:
 | Variable | What |
 | --- | --- |
 | `GATE_DATA` | Directory of the mirrors (`<owner>/<repo>.git`); needs to be writable |
-| `GATE_UPSTREAM_BASE` | The upstream, e.g. `https://github.com` (the tests use `file://`) |
+| `GATE_UPSTREAM_BASE` | The upstream, `https://github.com` (the tests use a local server); http or https |
+| `GATE_API_BASE` | The REST API, for the size of a repository (default `https://api.github.com`) |
 | `GATE_ALLOW` | Optional allow list file: one `owner/repo` a line, `#` comments. Unset or empty: no list |
 | `GATE_DENYLIST` | Denylist file, required: a plain list or the opaque line (below) |
 | `GATE_TOKEN_FILE` | File with the upstream token, read on each upstream call |
 | `GATE_PREFIX` | Branch prefix that a push may write (default `agent/`) |
 | `GATE_MAX_BODY` | Largest request body in bytes (default 512 MiB) |
 | `GATE_MAX_DATA` | Disk budget of the mirrors in bytes (default 1.5 GiB, `1610612736`) |
+| `GATE_WATCH_INTERVAL` | Seconds between two looks at the disk during a fetch (default `0.2`) |
 | `GATE_BIND`, `GATE_PORT` | Listen address (default `0.0.0.0`, `8080`) |
 
 ## Memory and disk
 
-- **Responses are streamed.** The server reads the CGI head of
-  `git http-backend`, then copies its output to the socket in blocks of
-  64 KiB, with `Connection: close` and no `Content-Length`; stderr goes to
-  the log. A clone of a large repository no longer sits in the server's
-  memory (a 32 MiB pack: peak RSS +0.2 MiB, buffered it was +95 MiB).
-- **The mirrors have a budget**, `GATE_MAX_DATA`. Each request touches
-  `gate-last-use` in its mirror. After each fetch, when `GATE_DATA` holds
-  more than the budget (allocated blocks, as `du` counts them), the server
-  deletes the least recently used mirrors whose repository lock is free,
-  never the one in use. A mirror that alone is over the budget serves its
-  request and is deleted after it (not after the ref advertisement or a
-  protocol v2 `ls-refs`, which come before the objects). A deleted mirror
-  comes back with a full fetch on its next request.
+- **Reads keep nothing.** The proxy (`http.client`, TLS verified) sends
+  the request body up in blocks of 64 KiB and copies the answer back in
+  blocks of 64 KiB, with `Connection: close` and no `Content-Length`.
+  `Content-Encoding`, `Accept-Encoding` and `Git-Protocol` pass through,
+  so protocol v2, `--depth` and `--filter` reach GitHub. A redirect to the
+  upstream comes back as a path on the gate. Nothing of a read goes to the
+  disk.
+- **Push responses are streamed** too: the CGI head of `git http-backend`,
+  then its output in blocks of 64 KiB; stderr goes to the log.
+- **Only pushes keep a mirror, and the mirrors have a budget**,
+  `GATE_MAX_DATA`, counted in allocated blocks as `du` counts them:
+  1. Before it creates a mirror, the gate reads the size of the repository
+     (`GET /repos/<owner>/<repo>` of `GATE_API_BASE`, the token, then
+     none). Over the budget: the push is refused with HTTP 413 and a
+     `gate: refused: ...` line, and nothing is fetched. Otherwise it
+     deletes the least recently used mirrors (by `gate-last-use`, touched
+     on each push request) whose repository lock is free, never the one in
+     use, until the new one fits.
+  2. The fetch takes the branches only (`--no-tags`), with
+     `fetch.unpackLimit=1`, so `index-pack` writes the pack to the disk as
+     it comes. A thread looks at `GATE_DATA` every `GATE_WATCH_INTERVAL`:
+     over the budget, it deletes other mirrors as above, and if that does
+     not help it kills git and its children (the process group, and each
+     process found in `/proc` where that is not permitted), deletes the
+     mirror and refuses the push. So a size that is unknown (the API does
+     not answer) or stale cannot fill the volume either. Measured with a
+     24 MiB pack against a 4 MiB budget, at about 12 MB/s: the mirror was
+     4.2 MB at the kill with a look every 0.02 s, 5.7 MB every 0.2 s.
+  3. After the fetch, a mirror that alone is over the budget is deleted
+     and the push refused.
+
+  A deleted mirror comes back with a full fetch of the branches on the next
+  push to it.
 
 ## The denylist
 
@@ -128,7 +155,7 @@ python3 -m ruff check .
 python3 -m pytest -q -p no:cacheprovider tests
 ```
 
-The tests need git and take about 20 s. `requirements-dev.txt` pins pytest
+The tests need git and take about 35 s. `requirements-dev.txt` pins pytest
 and ruff with hashes; Renovate moves them.
 
 ## Kubernetes layout (planned, in tnwks-ops)
@@ -138,41 +165,55 @@ and ruff with hashes; Renovate moves them.
 - Mounts: the GitHub token Secret (the token file), a SOPS Secret with the
   privacy denylist. An allow list ConfigMap only while `GATE_ALLOW` is
   set; v0.3.0 needs none.
-- The emptyDir's `sizeLimit` above `GATE_MAX_DATA` by at least the
-  largest fetch: the budget is checked after a fetch, not during it.
+- The emptyDir's `sizeLimit` above `GATE_MAX_DATA` by what a fetch writes
+  between two looks at the disk (`GATE_WATCH_INTERVAL` times the download
+  speed), plus the size of one push: 2Gi over the default 1.5 GiB leaves
+  512 MiB.
 - Service `git-gate:8080`.
 - CiliumNetworkPolicy: ingress only from the infra sandbox pods on 8080;
-  egress only to `github.com:443` (toFQDNs) and DNS.
+  egress only to `github.com:443` and `api.github.com:443` (toFQDNs) and
+  DNS for both. Without `api.github.com` the size of a repository is
+  unknown, and only the watch during the fetch limits a push's mirror.
 - The sandbox image carries the `insteadOf` line; the OpenShell policy lets
   `/usr/bin/git` reach the gate only.
 
 ## Not proven yet
 
-- An https upstream with the credential helper: the tests use `file://`
-  upstreams. The first in-cluster test covers it.
+- The read proxy against github.com (TLS, the token as
+  `x-access-token` Basic auth, protocol v2, redirects): the tests use a
+  local http server.
 - A sandbox reaching the gate through the OpenShell supervisor and its
   policy.
 - Concurrency beyond the lock for each repository.
-- The fallback with no credential against github.com, and whether an
-  installation token reads a public repository outside the installation
-  over git: GitHub's docs say that REST endpoints may read public
-  resources without a permission, and that a token covers only the
-  installation's repositories, but nothing about git over HTTPS. git sends
-  the token only after a 401, which a public repository does not send.
+- What github.com answers when the proxy sends the installation token for
+  a public repository outside the installation (the read then retries
+  with no credential on 401, 403 or 404): GitHub's docs say that REST
+  endpoints may read public resources without a permission, and that a
+  token covers only the installation's repositories, but nothing about git
+  over HTTPS.
+- `killpg` in the gate pod: it was not permitted in the sandbox where the
+  tests ran, so the kill of a fetch fell back to each process; both paths
+  are in the code.
 
 ## Gaps
 
 - Request bodies (pushes) are still read into memory, up to
   `GATE_MAX_BODY`.
-- The budget is checked after a fetch: one fetch of a large repository
-  can still fill the emptyDir, and `git index-pack` of that fetch uses the
-  pod's memory.
+- A push to a repository over `GATE_MAX_DATA` (its branches) is refused;
+  the gate cannot check it without its objects. Such a repository can
+  still be cloned, and changed through the GitHub MCP tools.
+- `git index-pack` holds each object whole in memory while it hashes it
+  (below `core.bigFileThreshold`, 512 MiB), so one large file in a
+  push's mirror fetch uses that much of the pod's memory.
+- The hook's "new commits" are the ones on no upstream branch (the mirror
+  has no tags): a branch made from a tag that no branch holds is scanned
+  back to a branch.
 - No authentication from sandbox to gate: only the network policy decides
   who may connect.
 - Binary files and LFS are not scanned; a betterleaks run over the new
   commits would be the next step of the hook.
 - The `--receive-pack=env -u GIT_QUARANTINE_PATH ...` option of the
-  forward is there for the `file://` upstreams of the tests only.
+  forward is there for a `file://` upstream only; the tests now use http.
 
 ## License notes
 
