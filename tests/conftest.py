@@ -1,5 +1,7 @@
-"""Fixtures: a gate on 127.0.0.1 in front of file:// upstreams in tmp_path."""
+"""Fixtures: a gate on 127.0.0.1 in front of a stand-in for github.com
+(upstream.py) that serves the bare repositories in tmp_path over HTTP."""
 
+import json
 import os
 import socket
 import subprocess
@@ -39,6 +41,9 @@ class Gate:
     outputs: list
     proc: subprocess.Popen | None = None
     seed: Path | None = None
+    upstream_proc: subprocess.Popen | None = None
+    upstream_log: Path | None = None
+    upstream_url: str = ""
 
     def git(self, *args, cwd=None, check=True):
         r = run("git", *args, cwd=cwd, env=self.env, check=check)
@@ -68,6 +73,22 @@ class Gate:
         git_dir = base / owner / f"{repo}.git"
         r = run("git", "--git-dir", git_dir, "rev-parse", "--verify", "-q", ref, env=self.env, check=False)
         return r.stdout.strip() or None
+
+    def requests(self) -> list[dict]:
+        """What the upstream received so far, one dict a request (upstream.py)."""
+        if not self.upstream_log.exists():
+            return []
+        return [json.loads(line) for line in self.upstream_log.read_text().splitlines()]
+
+    def set_size(self, name, kib):
+        """The size in KiB that the API of the upstream shows for owner/repo (None: 404)."""
+        path = self.upstream / "sizes.json"
+        sizes = json.loads(path.read_text()) if path.exists() else {}
+        sizes[name] = kib
+        path.write_text(json.dumps(sizes))
+
+    def mirrors(self) -> set[str]:
+        return {f"{p.parent.name}/{p.name}" for p in self.data.glob("*/*.git")}
 
     def add_upstream(self, repo, files, owner="iT3E"):
         """A new upstream repository with one commit of files {path: bytes}."""
@@ -125,12 +146,18 @@ def start_gate(tmp_path: Path, allow: bool = True, **settings: str) -> Gate:
     (tmp_path / "allow").write_text("# repos\niT3E/demo\n")
     (tmp_path / "deny").write_text(f"# terms\n{TERM}\n")
     (tmp_path / "token").write_text(TOKEN)
+    upstream_log = tmp_path / "upstream.log"
+    with open(tmp_path / "upstream.err", "w") as err:
+        cmd = [sys.executable, "-I", Path(__file__).with_name("upstream.py"), upstream, TOKEN, upstream_log]
+        upstream_proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=err, text=True)
+    upstream_url = f"http://127.0.0.1:{upstream_proc.stdout.readline().strip()}"
     port = free_port()
     log = tmp_path / "gate.log"
     genv = dict(
         env,
         GATE_DATA=str(data),
-        GATE_UPSTREAM_BASE=upstream.as_uri(),
+        GATE_UPSTREAM_BASE=upstream_url,
+        GATE_API_BASE=f"{upstream_url}/api",
         GATE_DENYLIST=str(tmp_path / "deny"),
         GATE_TOKEN_FILE=str(tmp_path / "token"),
         GATE_PREFIX="agent/",
@@ -150,12 +177,15 @@ def start_gate(tmp_path: Path, allow: bool = True, **settings: str) -> Gate:
             break
         except OSError:
             time.sleep(0.05)
-    return Gate(f"http://127.0.0.1:{port}", env, tmp_path, upstream, data, log, [], proc=proc, seed=seed)
+    g = Gate(f"http://127.0.0.1:{port}", env, tmp_path, upstream, data, log, [], proc=proc, seed=seed)
+    g.upstream_proc, g.upstream_log, g.upstream_url = upstream_proc, upstream_log, upstream_url
+    return g
 
 
 def stop_gate(g: Gate) -> None:
-    g.proc.terminate()
-    g.proc.wait(5)
+    for proc in (g.proc, g.upstream_proc):
+        proc.terminate()
+        proc.wait(5)
 
 
 @pytest.fixture
