@@ -19,7 +19,10 @@ holds no term refuses every push, and the server does not start.
 
 When every ref passes, it forwards the push to the upstream with
 "git push --atomic" and a lease on each ref's old value. If the upstream
-refuses, the hook fails and the mirror ref does not move either.
+refuses, the hook fails and the mirror ref does not move either. The gate
+keeps no list of repositories one may push to (GATE_ALLOW is optional): the
+forward runs with the gate's token only, so a repository that token may not
+push to refuses the push here.
 
 Adapted from the pre-receive of Edwinexd/llm-git-guard (MIT, see NOTICE):
 the new commits as "rev-list <new> --not --branches --tags", each diffed
