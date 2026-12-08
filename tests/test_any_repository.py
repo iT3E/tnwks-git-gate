@@ -2,6 +2,7 @@
 the upstream decides, streamed responses, and the disk budget of the
 mirrors that pushes need."""
 
+import gzip
 import http.client
 import importlib.util
 import io
@@ -117,18 +118,19 @@ def test_shallow_clone_can_push(open_gate):
     assert open_gate.ref("refs/heads/agent/s") == sha
 
 
-def test_gzip_request_body_reaches_the_upstream(open_gate):
-    # Many haves make git send its fetch request gzip-compressed.
-    work = open_gate.clone()
-    for i in range(40):
-        open_gate.git("commit", "-q", "--allow-empty", "-m", f"local {i}", cwd=work)
-    (open_gate.seed / "NEW").write_text("x\n")
-    run("git", "add", "-A", cwd=open_gate.seed, env=open_gate.env)
-    run("git", "commit", "-q", "-m", "elsewhere", cwd=open_gate.seed, env=open_gate.env)
-    run("git", "push", "-q", open_gate.upstream / "iT3E" / "demo.git", "main", cwd=open_gate.seed, env=open_gate.env)
-    open_gate.git("fetch", "-q", cwd=work)
-    assert open_gate.git("rev-parse", "origin/main", cwd=work).stdout.strip() == open_gate.ref("refs/heads/main")
-    assert any(r["content_encoding"] == "gzip" for r in seen(open_gate, "iT3E/demo"))
+@pytest.mark.parametrize("chunked", [False, True])
+def test_gzip_request_body_reaches_the_upstream(open_gate, chunked):
+    # git gzips a large fetch request only by its own choice (2.47 did here,
+    # 2.56 did not), so this sends one itself: a v0 want of main.
+    sha = open_gate.ref("refs/heads/main")
+    body = gzip.compress(f"0032want {sha}\n0000".encode() + b"0009done\n")
+    c = connection(open_gate)
+    headers = {"Content-Type": "application/x-git-upload-pack-request", "Content-Encoding": "gzip"}
+    c.request("POST", "/iT3E/demo.git/git-upload-pack", body=iter([body]) if chunked else body, headers=headers)
+    resp = c.getresponse()
+    assert resp.status == 200
+    assert b"PACK" in resp.read()
+    assert [r["content_encoding"] for r in seen(open_gate, "iT3E/demo")] == ["gzip"]
 
 
 def test_private_read_uses_the_token(open_gate):
