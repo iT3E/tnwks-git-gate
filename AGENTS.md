@@ -16,22 +16,27 @@ public. tnwks-ops deploys it in `agents-infra`, pinned by
 `:<version>@sha256`. `README.md` has the settings and the rules.
 
 - **The upstream decides which repositories, as for the MCP tools.** Any
-  `owner/repo` reads (the token first, then once with no credential); a
-  push goes through the hook's rules and then the upstream, with the
-  token only. `GATE_ALLOW` is an optional extra limit. Keep it that way:
+  `owner/repo` reads (the token first, then once with no credential),
+  proxied to GitHub with no mirror; a push goes through a mirror, the
+  hook's rules and then the upstream, with the token only. A mirror never
+  passes `GATE_MAX_DATA`: the size check before it, the watch during the
+  fetch. `GATE_ALLOW` is an optional extra limit. Keep it that way:
   a read must never fall back to a credential other than the token, and a
   push never to no credential.
 
 - **The gate holds the upstream token, the sandbox never does.** It reaches
-  git only through `gate/credential-helper`: never in a URL, an argument,
-  a log line or a reply. Keep it that way.
+  git only through `gate/credential-helper`, and the read proxy and the
+  size lookup only as the `Authorization` header of their own request to
+  GitHub: never in a URL, an argument, a log line or a reply. Keep it that
+  way.
 - **A change to a push rule is a security change:** a `Changed` or
   `Breaking` fragment, with the README and a test in the same PR.
 - **The standard library only.** The server and the hook import nothing
   from PyPI, and the image installs nothing from it. `requirements-dev.txt`
   holds the tools of CI (pytest, ruff) only.
-- **The tests** run a real git client over HTTP against `file://`
-  upstreams (`task test`, about 20 s); they need git. `ruff check` and
+- **The tests** run a real git client over HTTP against a local stand-in for
+  github.com (`tests/upstream.py`, not `file://`, since reads are proxied)
+  (`task test`, about 35 s); they need git. `ruff check` and
   `ruff format` (the hook) read `ruff.toml`.
 - No file needs the executable bit: the server writes the hook into each
   mirror and runs the credential helper with `sh`.
