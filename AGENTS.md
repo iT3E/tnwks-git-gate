@@ -15,6 +15,13 @@ github.com. CI builds the image `ghcr.io/it3e/tnwks-git-gate`, which is
 public. tnwks-ops deploys it in `agents-infra`, pinned by
 `:<version>@sha256`. `README.md` has the settings and the rules.
 
+- **The upstream decides which repositories, as for the MCP tools.** Any
+  `owner/repo` reads (the token first, then once with no credential); a
+  push goes through the hook's rules and then the upstream, with the
+  token only. `GATE_ALLOW` is an optional extra limit. Keep it that way:
+  a read must never fall back to a credential other than the token, and a
+  push never to no credential.
+
 - **The gate holds the upstream token, the sandbox never does.** It reaches
   git only through `gate/credential-helper`: never in a URL, an argument,
   a log line or a reply. Keep it that way.
@@ -24,7 +31,7 @@ public. tnwks-ops deploys it in `agents-infra`, pinned by
   from PyPI, and the image installs nothing from it. `requirements-dev.txt`
   holds the tools of CI (pytest, ruff) only.
 - **The tests** run a real git client over HTTP against `file://`
-  upstreams (`task test`, about 8 s); they need git. `ruff check` and
+  upstreams (`task test`, about 20 s); they need git. `ruff check` and
   `ruff format` (the hook) read `ruff.toml`.
 - No file needs the executable bit: the server writes the hook into each
   mirror and runs the credential helper with `sh`.

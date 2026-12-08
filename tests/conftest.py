@@ -37,15 +37,17 @@ class Gate:
     data: Path
     log: Path
     outputs: list
+    proc: subprocess.Popen | None = None
+    seed: Path | None = None
 
     def git(self, *args, cwd=None, check=True):
         r = run("git", *args, cwd=cwd, env=self.env, check=check)
         self.outputs.append(r.stdout + r.stderr)
         return r
 
-    def clone(self, repo="demo", check=True):
+    def clone(self, repo="demo", check=True, owner="iT3E"):
         work = self.tmp / f"work-{len(self.outputs)}"
-        r = self.git("clone", f"{self.url}/iT3E/{repo}.git", work, check=check)
+        r = self.git("clone", f"{self.url}/{owner}/{repo}.git", work, check=check)
         return work if r.returncode == 0 else r
 
     def commit(self, work, path, content, message="change", mode=None):
@@ -61,14 +63,30 @@ class Gate:
     def push(self, work, *args):
         return self.git("push", "origin", *args, cwd=work, check=False)
 
-    def ref(self, ref, where="upstream"):
-        repo = self.upstream / "iT3E" / "demo.git" if where == "upstream" else self.data / "iT3E" / "demo.git"
-        r = run("git", "--git-dir", repo, "rev-parse", "--verify", "-q", ref, env=self.env, check=False)
+    def ref(self, ref, where="upstream", repo="demo", owner="iT3E"):
+        base = self.upstream if where == "upstream" else self.data
+        git_dir = base / owner / f"{repo}.git"
+        r = run("git", "--git-dir", git_dir, "rev-parse", "--verify", "-q", ref, env=self.env, check=False)
         return r.stdout.strip() or None
 
+    def add_upstream(self, repo, files, owner="iT3E"):
+        """A new upstream repository with one commit of files {path: bytes}."""
+        bare = self.upstream / owner / f"{repo}.git"
+        seed = self.tmp / f"seed-{owner}-{repo}"
+        run("git", "init", "-q", "--bare", "-b", "main", bare, env=self.env)
+        run("git", "init", "-q", "-b", "main", seed, env=self.env)
+        for path, content in files.items():
+            (seed / path).write_bytes(content)
+        run("git", "add", "-A", cwd=seed, env=self.env)
+        run("git", "commit", "-q", "-m", "init", cwd=seed, env=self.env)
+        run("git", "push", "-q", bare, "main", cwd=seed, env=self.env)
+        return bare
 
-@pytest.fixture
-def gate(tmp_path):
+
+def start_gate(tmp_path: Path, allow: bool = True, **settings: str) -> Gate:
+    """Upstreams iT3E/demo and iT3E/other and a gate in front of them. allow:
+    whether GATE_ALLOW is set (to a list that holds iT3E/demo only).
+    settings: more GATE_* variables."""
     home = tmp_path / "home"
     home.mkdir()
     env = {
@@ -113,13 +131,15 @@ def gate(tmp_path):
         env,
         GATE_DATA=str(data),
         GATE_UPSTREAM_BASE=upstream.as_uri(),
-        GATE_ALLOW=str(tmp_path / "allow"),
         GATE_DENYLIST=str(tmp_path / "deny"),
         GATE_TOKEN_FILE=str(tmp_path / "token"),
         GATE_PREFIX="agent/",
         GATE_BIND="127.0.0.1",
         GATE_PORT=str(port),
+        **settings,
     )
+    if allow:
+        genv["GATE_ALLOW"] = str(tmp_path / "allow")
     with open(log, "w") as fh:
         cmd = [sys.executable, "-I", GATE / "server.py"]
         proc = subprocess.Popen(cmd, env=genv, stdout=fh, stderr=subprocess.STDOUT)
@@ -130,8 +150,40 @@ def gate(tmp_path):
             break
         except OSError:
             time.sleep(0.05)
-    g = Gate(f"http://127.0.0.1:{port}", env, tmp_path, upstream, data, log, [])
-    g.seed = seed
+    return Gate(f"http://127.0.0.1:{port}", env, tmp_path, upstream, data, log, [], proc=proc, seed=seed)
+
+
+def stop_gate(g: Gate) -> None:
+    g.proc.terminate()
+    g.proc.wait(5)
+
+
+@pytest.fixture
+def gate(tmp_path):
+    """A gate with GATE_ALLOW set: the behaviour before v0.3.0."""
+    g = start_gate(tmp_path)
     yield g
-    proc.terminate()
-    proc.wait(5)
+    stop_gate(g)
+
+
+@pytest.fixture
+def open_gate(tmp_path):
+    """A gate with no GATE_ALLOW: any repository reads, the upstream decides pushes."""
+    g = start_gate(tmp_path, allow=False)
+    yield g
+    stop_gate(g)
+
+
+@pytest.fixture
+def make_gate(tmp_path):
+    """start_gate with settings of the test's own; stops what it started."""
+    started = []
+
+    def make(**kwargs):
+        g = start_gate(tmp_path, **kwargs)
+        started.append(g)
+        return g
+
+    yield make
+    for g in started:
+        stop_gate(g)
