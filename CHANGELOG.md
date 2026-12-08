@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.4.0 - 2026-12-08
+
+### Changed
+
+* Clone and fetch go straight to GitHub: the gate proxies them (http.client, TLS verified) and streams the request and the answer, with Content-Encoding, Accept-Encoding and Git-Protocol passed through, so --depth and --filter cost only what GitHub sends; a read keeps no mirror (the token first, then once with no credential on 401, 403 or 404). Only a push keeps a mirror, of the branches only, and it never passes GATE_MAX_DATA: the gate reads the repository size from the API first (GATE_API_BASE) and refuses a push to a repository over the budget without a fetch, and a watch on the disk during the fetch kills git when the budget is passed. New: GATE_API_BASE, GATE_WATCH_INTERVAL.
+
 ## v0.3.0 - 2026-12-08
 
 ### Changed
