@@ -11,6 +11,9 @@ rule, so a push lands completely or not at all:
 - no denylist term (case-insensitive) in an added line, a changed path, or
   the author, committer or message of a new commit. A refusal names the ref,
   the commit and the place, never the term.
+  An exact rename (the same content under a new path) adds no line; its
+  old and new path are still checked, and a rename that also changes the
+  content is diffed in full.
 
 The denylist (GATE_DENYLIST) is required, and read as the write guard of
 tnwks-ops reads it: a plain list, or the one opaque line of
@@ -128,7 +131,12 @@ def check_commit(ref: str, commit: str, terms: list[str]) -> list[str]:
         errors.append(f"{ref}: commit {short} changes {WORKFLOWS}; workflow changes go through the owner")
     if hit("\n".join(paths), terms):
         errors.append(f"{ref}: commit {short}: a denylist term in a file path")
-    patch = git("diff-tree", "-r", "-p", "--no-commit-id", "--no-renames", "--no-color", "--no-ext-diff", *base)
+    # An exact rename (the same blob under a new path) adds no line: that content
+    # is in the parent, so already upstream or already checked, and the path
+    # check above still sees the old and the new path. Anything else, a rename
+    # that also changes the content, is diffed in full. At 100% git pairs
+    # exact renames only and scores no similarity.
+    patch = git("diff-tree", "-r", "-p", "--no-commit-id", "--find-renames=100%", "--no-color", "--no-ext-diff", *base)
     added = "\n".join(x[1:] for x in patch.splitlines() if x.startswith("+") and not x.startswith("+++ "))
     if hit(added, terms):
         errors.append(f"{ref}: commit {short}: a denylist term in an added line")
