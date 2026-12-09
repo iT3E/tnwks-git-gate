@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The denylist check no longer counts an exact rename (a file moved with the same content) as added lines: the patch is diffed with --find-renames=100%, which pairs exact renames only. A file that already holds a term upstream may move. The path check still lists the old and the new path, and a rename that also changes the content, or a copy, is diffed in full.'
+time: 2026-12-09T00:55:00.000000+00:00

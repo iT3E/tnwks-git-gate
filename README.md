@@ -62,6 +62,10 @@ Names that are only dots (`.`, `..`) are not found: they would leave
 3. No denylist term (case-insensitive) in an added line, a changed path, or
    the author, committer or message of a new commit. The refusal names the
    ref, the commit and the place, never the term.
+   An exact rename (the same content under a new path) adds no line, since
+   that content is already upstream or already checked. Its old and new path
+   are still checked, and a rename that also changes the content counts in
+   full.
 4. One bad ref refuses the whole push. The upstream gets a lease on each old
    value; if it refuses, the mirror does not move either.
 
