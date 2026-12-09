@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.5.0 - 2026-12-09
+
+### Changed
+
+* The denylist check no longer counts an exact rename (a file moved with the same content) as added lines: the patch is diffed with --find-renames=100%, which pairs exact renames only. A file that already holds a term upstream may move. The path check still lists the old and the new path, and a rename that also changes the content, or a copy, is diffed in full.
+
 ## v0.4.0 - 2026-12-08
 
 ### Changed
