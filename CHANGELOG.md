@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.6.0 - 2026-12-18
+
+### Added
+
+* GATE_ALLOW_WORKFLOWS: an optional list of repositories whose agent branches may change .github/workflows/. Off by default; an unreadable list counts as empty, and the denylist still covers workflow files.
+
 ## v0.5.0 - 2026-12-09
 
 ### Changed
