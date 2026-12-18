@@ -7,7 +7,8 @@ rule, so a push lands completely or not at all:
 
 - only refs/heads/<GATE_PREFIX>* (default agent/): no default branch, no
   other branch, no tag; force-push and delete are allowed there;
-- no change under .github/workflows/ in a new commit;
+- no change under .github/workflows/ in a new commit, unless the repository
+  is on the optional list GATE_ALLOW_WORKFLOWS (off by default);
 - no denylist term (case-insensitive) in an added line, a changed path, or
   the author, committer or message of a new commit. A refusal names the ref,
   the commit and the place, never the term.
@@ -121,13 +122,30 @@ def hit(text: str, terms: list[str]) -> bool:
     return any(t in low for t in terms)
 
 
-def check_commit(ref: str, commit: str, terms: list[str]) -> list[str]:
+def workflows_allowed() -> bool:
+    """True when GATE_ALLOW_WORKFLOWS names a file that lists the repository of
+    this mirror (one owner/repo a line, # comments). Unset, empty, a file that
+    does not read, or a repository not on it: False, so the workflow rule
+    holds. The denylist rule still applies to workflow files."""
+    path = os.environ.get("GATE_ALLOW_WORKFLOWS")
+    if not path:
+        return False
+    try:
+        lines = Path(path).read_text().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return False
+    names = {x.strip().lower() for x in lines if x.strip() and not x.lstrip().startswith("#")}
+    cwd = Path.cwd()
+    return f"{cwd.parent.name}/{cwd.name.removesuffix('.git')}".lower() in names
+
+
+def check_commit(ref: str, commit: str, terms: list[str], workflows: bool = False) -> list[str]:
     errors = []
     short = commit[:12]
     parents = git("rev-list", "--parents", "-n", "1", commit).split()[1:]
     base = [parents[0], commit] if parents else ["--root", commit]
     paths = git("diff-tree", "-r", "--no-commit-id", "--name-only", "--no-renames", *base).splitlines()
-    if any(p.startswith(WORKFLOWS) for p in paths):
+    if not workflows and any(p.startswith(WORKFLOWS) for p in paths):
         errors.append(f"{ref}: commit {short} changes {WORKFLOWS}; workflow changes go through the owner")
     if hit("\n".join(paths), terms):
         errors.append(f"{ref}: commit {short}: a denylist term in a file path")
@@ -155,6 +173,7 @@ def main() -> int:
         print(f"gate: refused: the denylist of the gate: {e}", file=sys.stderr)
         return 1
     errors = []
+    workflows = workflows_allowed()
     for _old, new, ref in updates:
         if not ref.startswith(prefix):
             errors.append(f"{ref}: only {prefix}* may be pushed through the gate")
@@ -162,7 +181,7 @@ def main() -> int:
         if is_zero(new):
             continue
         for commit in git("rev-list", new, "--not", "--branches", "--tags").split():
-            errors.extend(check_commit(ref, commit, terms))
+            errors.extend(check_commit(ref, commit, terms, workflows))
     if errors:
         for e in errors:
             print(f"gate: refused: {e}", file=sys.stderr)

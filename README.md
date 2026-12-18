@@ -58,7 +58,12 @@ Names that are only dots (`.`, `..`) are not found: they would leave
 
 1. Only `refs/heads/agent/*` (`GATE_PREFIX`). Force-push and delete are
    allowed there. No default branch, no other branch, no tag.
-2. No change under `.github/workflows/` in a new commit.
+2. No change under `.github/workflows/` in a new commit, unless the
+   repository is on `GATE_ALLOW_WORKFLOWS`. That list is off by default; a
+   file that is missing or does not read counts as empty. Put a repository
+   on it only when a workflow run of an `agent/*` branch can reach no secret
+   that writes (those live in environments limited to the default branch),
+   and its default branch is protected. Rule 3 still covers workflow files.
 3. No denylist term (case-insensitive) in an added line, a changed path, or
    the author, committer or message of a new commit. The refusal names the
    ref, the commit and the place, never the term.
@@ -84,6 +89,7 @@ All from the environment:
 | `GATE_ALLOW` | Optional allow list file: one `owner/repo` a line, `#` comments. Unset or empty: no list |
 | `GATE_DENYLIST` | Denylist file, required: a plain list or the opaque line (below) |
 | `GATE_TOKEN_FILE` | File with the upstream token, read on each upstream call |
+| `GATE_ALLOW_WORKFLOWS` | Optional file: one `owner/repo` a line, `#` comments, whose `agent/*` pushes may change `.github/workflows/` (rule 2). Unset, empty or unreadable: none |
 | `GATE_PREFIX` | Branch prefix that a push may write (default `agent/`) |
 | `GATE_MAX_BODY` | Largest request body in bytes (default 512 MiB) |
 | `GATE_MAX_DATA` | Disk budget of the mirrors in bytes (default 1.5 GiB, `1610612736`) |

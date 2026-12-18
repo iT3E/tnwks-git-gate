@@ -1,0 +1,3 @@
+kind: Added
+body: "GATE_ALLOW_WORKFLOWS: an optional list of repositories whose agent branches may change .github/workflows/. Off by default; an unreadable list counts as empty, and the denylist still covers workflow files."
+time: 2026-12-18T10:00:00.000000+00:00
