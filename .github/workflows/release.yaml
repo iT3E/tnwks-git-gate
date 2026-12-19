@@ -63,3 +63,8 @@ jobs:
       # tnwks-ops), never from a repository secret that a workflow of any
       # branch could read. No app-client-id: no key, no environment.
       environment: ${{ vars.RELEASE_APP_CLIENT_ID && 'release' || '' }}
+    secrets:
+      # Passed by name all the same: GitHub hands a reusable workflow an
+      # environment secret only when the caller passes it, and the job that
+      # names release then gets the environment's value.
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
