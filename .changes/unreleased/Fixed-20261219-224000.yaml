@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Release: the caller passes RELEASE_APP_PRIVATE_KEY by name again, so the release job in the environment release gets its key.'
-time: 2026-12-19T22:40:00.000000000Z
