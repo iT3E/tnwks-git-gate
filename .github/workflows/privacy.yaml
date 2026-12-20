@@ -11,6 +11,13 @@ name: "Privacy"
 # adds (messages and identities) and the PR title and body, against the
 # PRIVACY_TERMS secret (task privacy:sync). A missing secret fails: a
 # private repo has no fork PRs. Exceptions: .github/privacy-allow.
+#
+# PRIVACY_TERMS is in the environment privacy, which only main and v* tags
+# deploy to, and a push checks with it. A pull request gets no secret and
+# no environment: its run warns (allow-missing-terms) and starts
+# privacy-pr.yaml, which checks the head with the list from main, on
+# workflow_run, and posts the status "privacy / pr". A fork's PR stays on
+# this run only (privacy-text and the push to main still check).
 on:
   pull_request:
     # edited: a changed title or body is checked again.
@@ -27,6 +34,9 @@ jobs:
     name: privacy
     permissions:
       contents: read
-    uses: iT3E/github-workflows/.github/workflows/privacy.yaml@041dcc5335d4a7295b590424b825486907372e0e # v1.11.5
+    uses: iT3E/github-workflows/.github/workflows/privacy.yaml@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+    with:
+      allow-missing-terms: ${{ github.event_name == 'pull_request' }}
+      environment: ${{ github.event_name == 'push' && 'privacy' || '' }}
     secrets:
-      PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+      PRIVACY_TERMS: ${{ github.event_name == 'push' && secrets.PRIVACY_TERMS || '' }}
