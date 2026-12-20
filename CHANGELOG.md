@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.7.0 - 2026-12-20
+
+### Changed
+
+* Template app-repo-template v0.20.3 (shared workflows v1.17.4): PRIVACY_TERMS comes from the environment privacy, and a PR is checked by privacy-pr.yaml (status privacy / pr).
+
 ## v0.6.1 - 2026-12-19
 
 ### Fixed
