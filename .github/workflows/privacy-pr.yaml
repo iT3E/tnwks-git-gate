@@ -1,0 +1,36 @@
+---
+name: "Privacy (PR)"
+
+# Managed by Copier from https://github.com/iT3E/app-repo-template (see
+# .copier-answers.yml). The logic is in the reusable workflow it calls, from
+# https://github.com/iT3E/github-workflows. The template pins that release
+# (@<sha> # vX.Y.Z), and a template release moves it here as a
+# `copier update` PR.
+#
+# The check of a pull request of this repository with PRIVACY_TERMS, after
+# its "Privacy" run (privacy.yaml): workflow_run runs this file of main, the
+# job takes the list from the environment privacy, and the status
+# "privacy / pr" goes on the head of the PR; a ruleset should require it.
+# The PR's head is checked out by SHA as data only; main's checker and
+# allow file run. A fork's PR gets no job here. Since the file runs from
+# main, the PR that adds it (the first copier update) shows no
+# "privacy / pr" yet.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] runs main's privacy-pr.yaml: only a same-repository PR gets a job, its head is checked out by SHA as data only without credentials, and only main's checker and allow file run
+    workflows: ["Privacy"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  pr:
+    name: privacy
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    uses: iT3E/github-workflows/.github/workflows/privacy-pr.yaml@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+    with:
+      environment: privacy
+    secrets:
+      PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}

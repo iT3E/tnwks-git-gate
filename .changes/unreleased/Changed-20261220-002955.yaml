@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Template app-repo-template v0.20.3 (shared workflows v1.17.4): PRIVACY_TERMS comes from the environment privacy, and a PR is checked by privacy-pr.yaml (status privacy / pr).'
+time: 2026-12-20T00:29:55.000000+00:00

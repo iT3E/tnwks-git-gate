@@ -10,13 +10,13 @@ name: "Privacy (comments)"
 # bin/privacy-check --text on comments, reviews and issues, right after
 # they're posted: a comment with a hit is deleted, a review body replaced,
 # an issue fails the run. PR titles and bodies are privacy.yaml.
+#
+# PRIVACY_TERMS is in the environment privacy, which only main and v* tags
+# deploy to. The two review events run in the PR's context, which the
+# environment refuses, so they aren't here: reviews aren't checked.
 on:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] no PR code is checked out or run; comment text is only read as data
     types: [created, edited]
-  pull_request_review_comment:
-    types: [created, edited]
-  pull_request_review:
-    types: [submitted, edited]
   issues:
     types: [opened, edited]
 
@@ -29,6 +29,8 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: iT3E/github-workflows/.github/workflows/privacy-text.yaml@041dcc5335d4a7295b590424b825486907372e0e # v1.11.5
+    uses: iT3E/github-workflows/.github/workflows/privacy-text.yaml@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+    with:
+      environment: privacy
     secrets:
       PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}

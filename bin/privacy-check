@@ -30,7 +30,7 @@
 # plus a combining mark doesn't match the same letter written as one
 # character, or the other way round. A term with "@" or "." matches anywhere. Any
 # other term matches as a word: no letter directly before it, and no letter
-# after it except a plural/possessive "s" (so "driver" passes, "chore_x_1"
+# after it except a plural/possessive "s" (so the term foo does not match foobar; "chore_x_1"
 # and "xs-api" are hits). Text in $PRIVACY_EXTRA_TEXT (CI: the PR title and
 # body) is checked too.
 #
