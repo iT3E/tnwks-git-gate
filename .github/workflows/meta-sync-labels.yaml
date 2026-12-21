@@ -22,4 +22,4 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: iT3E/github-workflows/.github/workflows/sync-labels.yaml@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+    uses: iT3E/github-workflows/.github/workflows/sync-labels.yaml@85b9e7d6ad87a74601cd6876fb0893cf4ab0f614 # v1.19.0
