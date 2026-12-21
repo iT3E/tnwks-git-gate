@@ -1,0 +1,26 @@
+# The owner-only paths of tnwks-git-gate: the [hard] paths and the
+# optional_paths of .github/merge-tiers.toml (design 0011 of tnwks-coe,
+# section 4.5). A pull request that changes one of them needs the review of
+# the owner; the approval of the reviewer App does not count for it. The
+# merge check keeps the content rules of the tier file (sops, links and
+# submodules, YAML that does not parse): those send the head to the owner
+# with a comment, and the reviewer App does not approve it.
+# Keep this file and the tier file the same list.
+
+/.github/ @iT3E
+**/AGENTS.md @iT3E
+**/.gitattributes @iT3E
+/.betterleaks.toml @iT3E
+/bin/privacy-check @iT3E
+/Dockerfile @iT3E
+/gate/ @iT3E
+
+# optional_paths: the prompt files, in any folder.
+**/CLAUDE.md @iT3E
+**/SOUL.md @iT3E
+**/USER.md @iT3E
+**/MEMORY.md @iT3E
+**/TOOLS.md @iT3E
+**/HEARTBEAT.md @iT3E
+**/BOOTSTRAP.md @iT3E
+**/skills/ @iT3E

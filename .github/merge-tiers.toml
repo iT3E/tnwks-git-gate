@@ -1,0 +1,37 @@
+# The tier file of the merge check for tnwks-git-gate (design 0011 of
+# tnwks-coe, section 4.1.5 and Appendix A, adapted to this repository). The
+# merge check reads it from main only, never from the head of a pull request.
+# A changed path that matches [hard] goes to the owner; the rest goes to the
+# model. A pattern that matches no file of main is an error, and an error
+# sends each head to the owner; a pattern of optional_paths may match no file.
+# .github/CODEOWNERS names the owner for the same list: keep the two the same.
+
+[hard]
+paths = [
+  # The workflows, the Renovate config, the labels, the privacy allow list, this file and CODEOWNERS.
+  ".github/",
+  "**/AGENTS.md",
+  # The agent instruction files, and the filters of git, in any folder.
+  "**/.gitattributes",
+  ".betterleaks.toml",
+  # The rules of the secret scan, and the privacy check.
+  "bin/privacy-check",
+  # What the image is: its build.
+  "Dockerfile",
+  # The gate: the branch and push rules of the agents, and the credential helper.
+  "gate/",
+]
+# The prompt files that OpenClaw and Claude Code inject, in any folder.
+optional_paths = [
+  "**/CLAUDE.md",
+  "**/SOUL.md",
+  "**/USER.md",
+  "**/MEMORY.md",
+  "**/TOOLS.md",
+  "**/HEARTBEAT.md",
+  "**/BOOTSTRAP.md",
+  "**/skills/",
+]
+
+[hard.content]
+rules = ["sops", "link_or_submodule", "unparsed_yaml"]
