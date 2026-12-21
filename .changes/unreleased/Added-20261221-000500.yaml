@@ -1,3 +1,0 @@
-kind: Added
-body: A tier file for the merge check and a CODEOWNERS file with the same owner-only paths, so that the reviewer App can review the agent pull requests here and a review ruleset can require the review of the owner on those paths (design 0011 of tnwks-coe).
-time: 2026-12-21T00:05:00.000000Z
