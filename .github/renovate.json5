@@ -5,7 +5,7 @@
   // template update moves the pin. Repo-only rules go below the extends;
   // copier update keeps them.
   extends: [
-    "github>iT3E/github-workflows//renovate/default.json5#v1.17.4",
-    "github>iT3E/github-workflows//renovate/python.json5#v1.17.4",
+    "github>iT3E/github-workflows//renovate/default.json5#v1.19.0",
+    "github>iT3E/github-workflows//renovate/python.json5#v1.19.0",
   ],
 }
