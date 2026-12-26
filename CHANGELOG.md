@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.8.2 - 2026-12-26
+
+### Fixed
+
+* Dependency updates: chore(container): update image docker.io/library/python to 8ecf205 (#14)
+
 ## v0.8.1 - 2026-12-25
 
 ### Fixed
