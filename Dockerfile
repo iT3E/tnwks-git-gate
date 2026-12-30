@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # The git gate of the tnwks agents: stock git http-backend behind a small
 # Python server (gate/server.py), with a pre-receive hook (gate/hook.py) that
@@ -7,7 +7,7 @@
 # is in it: no token, no allow list, no denylist. README.md has the settings.
 #
 # The base is a tag and its digest, and Renovate moves both in one PR.
-FROM docker.io/library/python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+FROM docker.io/library/python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 # git, for http-backend, the mirrors and the forward to the upstream. The
 # base has ca-certificates already; the install keeps them if it ever drops
