@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.8.4 - 2026-12-30
+
+### Fixed
+
+* Dependency updates: chore(deps): pin image docker/dockerfile to 572cebb (#13)
+
 ## v0.8.3 - 2026-12-28
 
 ### Fixed
