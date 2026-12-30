@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.9.0 - 2026-12-30
+
+### Changed
+
+* Dependency updates: Python 3.15 and a pinned Dockerfile syntax image
+
 ## v0.8.4 - 2026-12-30
 
 ### Fixed
